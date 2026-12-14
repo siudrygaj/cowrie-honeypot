@@ -6,13 +6,13 @@
 ![License](https://img.shields.io/badge/license-MIT-green)
 ![Duration](https://img.shields.io/badge/duration-Aug_7–21_2026-lightgrey)
 
-A medium-interaction SSH honeypot deployed on an isolated Proxmox VM. Capturing and analyzing real-world attack traffic from the public internet, and built to study attacker TTPs (Tactics, Techniques, and Procedures), credential stuffing patterns, and post-entry reconnaissance behavior.
+A medium-interaction SSH honeypot deployed on an isolated Proxmox VM. It captured and analyzed real-world attack traffic from the public internet and was built to study attacker TTPs (Tactics, Techniques, and Procedures), credential stuffing patterns, and post-entry reconnaissance behavior.
 
 > **Project closed Aug 21, 2026** — data collection ran for exactly 2 weeks (Aug 7–21, 2026). Dashboard remains as a fully accessible live snapshot.
 
 📊 **Dashboard (data collection closed Aug 21, 2026):** [honeypot.jakobsiudryga.dev](https://honeypot.jakobsiudryga.dev)
 
-📄 **Closure Report:** [docs/closure-report.md](docs/closure-report.md)
+🔒 **Closure:** at project end the Cowrie container was stopped and its restart policy disabled, the parser cron job was removed, the router port forward was removed, and the database was trimmed to the exact Aug 7–21 collection window, so the numbers below match the dashboard.
 
 ---
 
@@ -37,7 +37,7 @@ A medium-interaction SSH honeypot deployed on an isolated Proxmox VM. Capturing 
 ```
 Attacker (somewhere on the internet)
 ↓
-Eero Router (port 22 → forwards to port 2222)
+Eero Router (port 22 → forwards to port 2222; removed at closure)
 ↓
 Proxmox VM 101 - cowrie container
 ↓
@@ -73,9 +73,9 @@ honeypot.jakobsiudryga.dev
 | Component | Detail |
 |---|---|
 | VM Isolation | Cowrie VM cannot reach trusted-core (verified by packet loss) |
-| Firewall | Default-deny Input Policy · explicit ACCEPT for port 2222 only |
-| Zero Trust | Cloudflare Tunnel · no open inbound ports, no exposed origin IP |
-| Web Server | Gunicorn (production web server gateway int) · no Flask debug console |
+| Firewall | Default-deny input policy · explicit ACCEPT for port 2222 only (honeypot listener, closed at project end) |
+| Zero Trust | Dashboard published through Cloudflare Tunnel · no inbound ports opened for it, no exposed origin IP |
+| Web Server | Gunicorn (production WSGI server) · no Flask debug console |
 | Least Privilege | Dashboard runs as a non-root user |
 
 ---
@@ -103,7 +103,7 @@ The most sophisticated behavior captured was a **multi-stage shell script appear
 uname -s -v -n -r -m; nproc; lscpu | grep -i "model name"; ls /dev/ttyUSB* 2>/dev/null; ls ~/.config/Telegram* 2>/dev/null; echo xsec
 ```
 
-Beyond this behavior, a significantly more advanced variant was also captured. This one performing deep system enumeration with fallback chains for every command, active shell behavior testing, and GPU detection:
+Beyond this behavior, a significantly more advanced variant was also captured. This one performs deep system enumeration with fallback chains for every command, active shell behavior testing, and GPU detection:
 
 ```bash
 export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:$PATH
@@ -129,7 +129,7 @@ gpu_info=$(lspci | grep -i vga; lspci | grep -i nvidia ...)
 | `locate D877F783D5D3EF8Cs` | Searches for a specific credential artifact by hash | T1005 |
 | `echo xsec` / shell behavior test | Known honeypot detection — if environment looks fake, abort | T1497.001 |
 
-> **Why this matters:** Because this is an automated pre-payload reconnaissance answering three specific questions before committing: *Is this a real machine or a trap? Is it powerful enough to mine crypto? Does it already hold credentials worth stealing?* The fallback chains (`|| /bin/uname || busybox uname || grep /proc/cpuinfo`) show the attacker is hardening their script against non-standard environments. Suggesting a well put together script and botnet operation, not some lone attacker thats simply just running scripts.
+> **Why this matters:** Because this is an automated pre-payload reconnaissance answering three specific questions before committing: *Is this a real machine or a trap? Is it powerful enough to mine crypto? Does it already hold credentials worth stealing?* The fallback chains (`|| /bin/uname || busybox uname || grep /proc/cpuinfo`) show the attacker is hardening their script against non-standard environments. This suggests a well-engineered script and botnet operation, not a lone attacker simply running scripts.
 
 ![Post-Login Commands](post-login-commands.png)
 
@@ -167,9 +167,9 @@ Fourteen IPs landing within a single session of each other isn't opportunistic �
 
 ## ⚠️ Risk Narrative
 
-This honeypot captured attacker behavior consistent with **organized, automated botnet infrastructure**, not just some simple playful scanning. The scale of credential spraying (30,006 attempts across 10,561 unique credential pairs), combined with active honeypot evasion and a multi-layered pre-payload reconnaissance, indicates threat actors operating with a level of sophistication that poses real risk to any exposed SSH service.
+This honeypot captured attacker behavior consistent with **organized, automated botnet infrastructure**, not simple opportunistic scanning. The scale of credential spraying (30,006 attempts across 10,561 unique credential pairs), combined with active honeypot evasion and a multi-layered pre-payload reconnaissance, indicates threat actors operating with a level of sophistication that poses real risk to any exposed SSH service.
 
-The most significant finding: a 431-count fingerprinting script hunting for Telegram sessions, SMS-modem hardware, GPU resources, and existing miner processes. This being a great example of what is actually looked for by these attackers, showing that they are not only seeking computing capabilities for cryptomining, but are also harvesting existing credentials whenever possible and identifying infrastructure they can repurpose. The presence of fallback command chains and active shell behavior testing shows deliberate engineering to evade detection environments. A real-world deployment of the same service, without the honeypot layer, would represent a high-probability path to credential and crypto mining infrastructure loss.
+The most significant finding: a 431-count fingerprinting script hunting for Telegram sessions, SMS-modem hardware, GPU resources, and existing miner processes. This is a clear example of what these attackers actually look for, showing that they are not only seeking computing capabilities for cryptomining, but are also harvesting existing credentials whenever possible and identifying infrastructure they can repurpose. The presence of fallback command chains and active shell behavior testing shows deliberate engineering to evade detection environments. A real-world deployment of the same service, without the honeypot layer, would represent a high-probability path to credential and crypto mining infrastructure loss.
 
 **Recommended controls:** Key-based SSH authentication only (disable password auth), MFA on all remote access, network segmentation that will isolate the internet facing services, and behavioral detection rules aligned to T1082, T1497, and T1057 activity patterns.
 
@@ -195,10 +195,10 @@ The most significant finding: a 431-count fingerprinting script hunting for Tele
 
 ```
 cowrie-honeypot/
-├── dashboard/        Flask app + HTML template
-├── scripts/          Log parser + geo enrichment
-├── config/           Docker setup + cron configuration
-└── docs/             Closure report + MITRE mapping + screenshots
+├── dashboard/        Flask app (app.py) + HTML template
+├── scripts/          Log parser, geo enrichment, analysis queries (queries.sql)
+├── *.png             Dashboard and post-login command screenshots
+└── LICENSE           MIT
 ```
 
 ---
